@@ -1,5 +1,8 @@
-const API_BASE = "http://127.0.0.1:5000/api";
-const AUTH_API_BASE = document.querySelector('meta[name="fitlife-auth-api"]').content;
+const isLocalHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+const API_BASE = isLocalHost ? "http://127.0.0.1:5000/api" : "/api";
+const AUTH_API_BASE = isLocalHost
+  ? document.querySelector('meta[name="fitlife-auth-api"]').content
+  : "/api/auth";
 const goalStorageKey = "fitlife-daily-targets-v1";
 const nutritionStorageKey = "fitlife-daily-macros-v1";
 const dataSyncStatus = document.querySelector("#data-sync-status");

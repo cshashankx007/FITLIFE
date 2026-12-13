@@ -74,7 +74,7 @@ Runs at `http://127.0.0.1:5001`. Startup checks the MySQL connection and require
 py -m http.server 8000 --directory frontend
 ```
 
-Open `http://127.0.0.1:8000`. Keep all three terminals running. The auth API URL is configured by the `fitlife-auth-api` meta tag in `frontend\index.html`; for a deployment, use an HTTPS auth URL or a same-origin HTTPS reverse proxy. Set `FRONTEND_ORIGIN` to the exact frontend origin.
+Open `http://127.0.0.1:8000`. Keep all three terminals running. The `fitlife-auth-api` meta tag in `frontend\index.html` configures the local auth URL. On Vercel, the root `vercel.json` sends `/api/auth/*` to the auth service, `/api/*` to the Flask API, and other paths to the static frontend; set `FRONTEND_ORIGIN` to the exact deployed frontend origin.
 
 ## Authentication behavior
 
