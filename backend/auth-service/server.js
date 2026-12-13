@@ -8,11 +8,9 @@ const { loadConfig } = require("./config");
 
 dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 
-async function startAuthService(environment = process.env) {
+async function createAuthRuntime(environment = process.env) {
   const config = loadConfig(environment);
   const pool = mysql.createPool(config.database);
-  let server;
-  let cleanupTimer;
 
   try {
     await pool.query("SELECT 1");
@@ -24,12 +22,6 @@ async function startAuthService(environment = process.env) {
 
     const sessionStore = new MysqlSessionStore(pool);
     await sessionStore.pruneExpired();
-    cleanupTimer = setInterval(() => {
-      sessionStore.pruneExpired().catch((error) => {
-        console.error("FITLIFE session cleanup failed", { code: error.code || "MYSQL_ERROR" });
-      });
-    }, 60 * 60 * 1000);
-    cleanupTimer.unref();
 
     const app = createAuthApp({
       pool,
@@ -43,20 +35,36 @@ async function startAuthService(environment = process.env) {
       secureCookies: config.secureCookies,
     });
 
+    return { app, config, pool, sessionStore };
+  } catch (error) {
+    await pool.end();
+    throw error;
+  }
+}
+
+async function startAuthService(environment = process.env) {
+  const { app, config, pool, sessionStore } = await createAuthRuntime(environment);
+  let server;
+  const cleanupTimer = setInterval(() => {
+    sessionStore.pruneExpired().catch((error) => {
+      console.error("FITLIFE session cleanup failed", { code: error.code || "MYSQL_ERROR" });
+    });
+  }, 60 * 60 * 1000);
+  cleanupTimer.unref();
+
+  try {
     server = await new Promise((resolve, reject) => {
       const listeningServer = app.listen(config.authPort, config.authHost, () => {
         resolve(listeningServer);
       });
       listeningServer.once("error", reject);
     });
-    console.log(`FITLIFE auth service listening at http://${config.authHost}:${config.authPort}`);
   } catch (error) {
-    if (cleanupTimer) {
-      clearInterval(cleanupTimer);
-    }
+    clearInterval(cleanupTimer);
     await pool.end();
     throw error;
   }
+  console.log(`FITLIFE auth service listening at http://${config.authHost}:${config.authPort}`);
 
   return {
     server,
@@ -95,4 +103,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { startAuthService };
+module.exports = { createAuthRuntime, startAuthService };

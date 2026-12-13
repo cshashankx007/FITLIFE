@@ -76,6 +76,8 @@ py -m http.server 8000 --directory frontend
 
 Open `http://127.0.0.1:8000`. Keep all three terminals running. The `fitlife-auth-api` meta tag in `frontend\index.html` configures the local auth URL. On Vercel, the root `vercel.json` sends `/api/auth/*` to the auth service, `/api/*` to the Flask API, and other paths to the static frontend; set `FRONTEND_ORIGIN` to the exact deployed frontend origin.
 
+For Vercel account features, configure `AUTH_SESSION_SECRET`, `FRONTEND_ORIGIN`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `GMAIL_USER`, and `GMAIL_APP_PASSWORD` in the project environment settings. Use a MySQL database reachable from Vercel; `DB_HOST=127.0.0.1` only works for local development. Apply `backend\auth-service\schema.sql` to that database before deploying.
+
 ## Authentication behavior
 
 - Registration checks for an existing Gmail, stores a bcrypt password hash in a pending record, and sends a 6-digit email code. The account is created only after the code is verified.

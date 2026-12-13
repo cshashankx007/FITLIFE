@@ -11,7 +11,7 @@
     "auth-service": {
       "root": "backend/auth-service",
       "runtime": "node",
-      "entrypoint": "server.js"
+      "entrypoint": "vercel.js"
     }
   },
   "rewrites": [
