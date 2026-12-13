@@ -7,7 +7,8 @@
     },
     "auth-service": {
       "root": "backend/auth-service",
-      "runtime": "node"
+      "runtime": "node",
+      "entrypoint": "server.js"
     }
   },
   "rewrites": [
