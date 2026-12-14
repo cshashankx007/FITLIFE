@@ -18,6 +18,15 @@ CREATE TABLE IF NOT EXISTS clients (
   UNIQUE KEY uq_clients_gmail (gmail)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS client_login_stats (
+  client_id BIGINT UNSIGNED NOT NULL,
+  login_count BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  last_login_at DATETIME NULL,
+  PRIMARY KEY (client_id),
+  CONSTRAINT fk_client_login_stats_client
+    FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS pending_registrations (
   gmail VARCHAR(254) NOT NULL,
   full_name VARCHAR(120) NOT NULL,

@@ -15,6 +15,7 @@ async function createAuthRuntime(environment = process.env) {
   try {
     await pool.query("SELECT 1");
     await pool.execute("SELECT id FROM clients LIMIT 0");
+    await pool.execute("SELECT client_id FROM client_login_stats LIMIT 0");
     await pool.execute("SELECT gmail FROM pending_registrations LIMIT 0");
     await pool.execute("SELECT id FROM email_otps LIMIT 0");
     await pool.execute("SELECT session_id FROM client_sessions LIMIT 0");
@@ -33,6 +34,7 @@ async function createAuthRuntime(environment = process.env) {
       sessionSecret: config.sessionSecret,
       frontendOrigin: config.frontendOrigin,
       secureCookies: config.secureCookies,
+      adminGmails: config.adminGmails,
     });
 
     return { app, config, pool, sessionStore };

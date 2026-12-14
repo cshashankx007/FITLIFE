@@ -71,6 +71,7 @@ async function setupDatabase() {
   });
   try {
     await appConnection.execute("SELECT id FROM clients LIMIT 0");
+    await appConnection.execute("SELECT client_id FROM client_login_stats LIMIT 0");
     await appConnection.execute("SELECT session_id FROM client_sessions LIMIT 0");
     await appConnection.execute("SELECT client_id FROM client_fitness_data LIMIT 0");
   } finally {

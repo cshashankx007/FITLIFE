@@ -108,13 +108,14 @@ function clearSessionCookie(res, secureCookies) {
   });
 }
 
-function safeUser(row) {
+function safeUser(row, adminGmails) {
   return {
     id: row.id,
     fullName: row.full_name,
     gmail: row.gmail,
     phone: row.phone,
     gmailVerified: Boolean(row.gmail_verified_at),
+    isAdmin: adminGmails.has(normalizeGmail(row.gmail)),
   };
 }
 
@@ -284,6 +285,7 @@ function createAuthApp({
   sessionSecret,
   frontendOrigin = "http://127.0.0.1:8000",
   secureCookies = false,
+  adminGmails = [],
   logger = console,
 }) {
   if (!pool || !mailer || !sessionStore || typeof sessionSecret !== "string") {
@@ -291,6 +293,7 @@ function createAuthApp({
   }
 
   const app = express();
+  const adminGmailSet = new Set(adminGmails);
   app.disable("x-powered-by");
   if (secureCookies) {
     app.set("trust proxy", 1);
@@ -504,7 +507,7 @@ function createAuthApp({
     });
     res.status(201).json({
       message: "Your email is verified and your account is ready.",
-      user: safeUser(user),
+      user: safeUser(user, adminGmailSet),
       csrfToken,
     });
   }));
@@ -531,11 +534,23 @@ function createAuthApp({
       throw new HttpError(401, "The Gmail address or password is incorrect.");
     }
 
+    await pool.execute(
+      `INSERT INTO client_login_stats (client_id, login_count, last_login_at)
+       VALUES (?, 1, UTC_TIMESTAMP())
+       ON DUPLICATE KEY UPDATE
+         login_count = login_count + 1,
+         last_login_at = UTC_TIMESTAMP()`,
+      [user.id],
+    );
     const csrfToken = await regenerateSession(req, {
       userId: user.id,
       sessionVersion: Number(user.session_version),
     });
-    res.json({ message: "You are signed in.", user: safeUser(user), csrfToken });
+    res.json({
+      message: "You are signed in.",
+      user: safeUser(user, adminGmailSet),
+      csrfToken,
+    });
   }));
 
   router.post("/password/request-reset", asyncRoute(async (req, res) => {
@@ -683,6 +698,51 @@ function createAuthApp({
     next();
   });
 
+  const requireAdmin = (req, res, next) => {
+    if (!adminGmailSet.has(normalizeGmail(req.authUser.gmail))) {
+      res.status(403).json({ error: "Admin access is required." });
+      return;
+    }
+    next();
+  };
+
+  router.get("/admin/members", requireUser, requireAdmin, asyncRoute(async (req, res) => {
+    const page = Number(req.query.page || 1);
+    const pageSize = Number(req.query.pageSize || 25);
+    if (!Number.isInteger(page) || page < 1
+      || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+      throw new HttpError(400, "Choose a valid member page.");
+    }
+
+    const [[countRows], [members]] = await Promise.all([
+      pool.execute("SELECT COUNT(*) AS total FROM clients"),
+      pool.execute(
+        `SELECT c.id, c.full_name, c.gmail, c.phone, c.created_at,
+                COALESCE(s.login_count, 0) AS login_count, s.last_login_at
+         FROM clients AS c
+         LEFT JOIN client_login_stats AS s ON s.client_id = c.id
+         ORDER BY c.created_at DESC, c.id DESC
+         LIMIT ? OFFSET ?`,
+        [pageSize, (page - 1) * pageSize],
+      ),
+    ]);
+
+    res.json({
+      totalMembers: Number(countRows[0].total),
+      page,
+      pageSize,
+      members: members.map((member) => ({
+        id: member.id,
+        fullName: member.full_name,
+        gmail: member.gmail,
+        phone: member.phone,
+        joinedAt: member.created_at,
+        loginCount: Number(member.login_count),
+        lastLoginAt: member.last_login_at,
+      })),
+    });
+  }));
+
   router.get("/profile/data", requireUser, asyncRoute(async (req, res) => {
     const [rows] = await pool.execute(
       "SELECT data FROM client_fitness_data WHERE client_id = ? LIMIT 1",
@@ -711,7 +771,7 @@ function createAuthApp({
   }));
 
   router.get("/session", requireUser, (req, res) => {
-    res.json({ user: safeUser(req.authUser) });
+    res.json({ user: safeUser(req.authUser, adminGmailSet) });
   });
 
   app.use("/api/auth", router);

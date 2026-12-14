@@ -903,10 +903,20 @@ const authFeedback = document.querySelector("#auth-feedback");
 const authTabs = document.querySelector("#auth-tabs");
 const authAnonymous = document.querySelector("#auth-anonymous");
 const authProfile = document.querySelector("#auth-profile");
+const adminOpenButton = document.querySelector("#admin-open");
+const adminDashboard = document.querySelector("#admin-dashboard");
+const adminDashboardStatus = document.querySelector("#admin-dashboard-status");
+const adminMembersBody = document.querySelector("#admin-members");
+const adminPageLabel = document.querySelector("#admin-page-label");
+const adminPreviousButton = document.querySelector("#admin-previous");
+const adminNextButton = document.querySelector("#admin-next");
 const authScreens = document.querySelectorAll("[data-auth-screen]");
 let authCsrfToken = "";
 let registrationGmail = "";
 let resetGmail = "";
+let adminPage = 1;
+let adminTotalMembers = 0;
+const adminPageSize = 25;
 
 function setAuthFeedback(message, isSuccess = false) {
   authFeedback.textContent = message;
@@ -1010,6 +1020,8 @@ function authErrorMessage(error) {
 function showAuthProfile(user) {
   authAnonymous.hidden = true;
   authProfile.hidden = false;
+  adminOpenButton.hidden = !user.isAdmin;
+  adminDashboard.hidden = true;
   document.querySelector("#auth-profile-name").textContent = user.fullName;
   document.querySelector("#auth-profile-gmail").textContent = user.gmail;
   document.querySelector("#auth-profile-phone").textContent = user.phone;
@@ -1018,9 +1030,67 @@ function showAuthProfile(user) {
 
 function showAuthForms(screenName = "login") {
   authProfile.hidden = true;
+  adminDashboard.hidden = true;
   authAnonymous.hidden = false;
   setAuthScreen(screenName);
 }
+
+function formatAdminDate(value) {
+  if (!value) {
+    return "Never";
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Unknown" : date.toLocaleString();
+}
+
+function renderAdminMembers(members) {
+  adminMembersBody.replaceChildren();
+  for (const member of members) {
+    const row = document.createElement("tr");
+    const values = [
+      member.fullName,
+      member.gmail,
+      member.phone,
+      formatAdminDate(member.joinedAt),
+      String(member.loginCount),
+      formatAdminDate(member.lastLoginAt),
+    ];
+    for (const value of values) {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.append(cell);
+    }
+    adminMembersBody.append(row);
+  }
+}
+
+async function loadAdminMembers(page = adminPage) {
+  adminDashboardStatus.textContent = "Loading member profiles…";
+  adminPreviousButton.disabled = true;
+  adminNextButton.disabled = true;
+  try {
+    const result = await authRequest(`/admin/members?page=${page}&pageSize=${adminPageSize}`);
+    adminPage = result.page;
+    adminTotalMembers = result.totalMembers;
+    renderAdminMembers(result.members);
+    const pageCount = Math.max(1, Math.ceil(adminTotalMembers / adminPageSize));
+    adminDashboardStatus.textContent = `${adminTotalMembers} registered member${adminTotalMembers === 1 ? "" : "s"}.`;
+    adminPageLabel.textContent = `Page ${adminPage} of ${pageCount}`;
+    adminPreviousButton.disabled = adminPage <= 1;
+    adminNextButton.disabled = adminPage >= pageCount;
+  } catch (error) {
+    adminDashboardStatus.textContent = authErrorMessage(error);
+    adminPageLabel.textContent = "";
+  }
+}
+
+adminOpenButton.addEventListener("click", async () => {
+  adminDashboard.hidden = false;
+  await loadAdminMembers(1);
+});
+document.querySelector("#admin-refresh").addEventListener("click", () => loadAdminMembers());
+adminPreviousButton.addEventListener("click", () => loadAdminMembers(adminPage - 1));
+adminNextButton.addEventListener("click", () => loadAdminMembers(adminPage + 1));
 
 const legacyImportPrompt = document.querySelector("#legacy-import-prompt");
 const legacyImportButton = document.querySelector("#legacy-import-confirm");

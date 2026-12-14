@@ -78,6 +78,8 @@ Open `http://127.0.0.1:8000`. Keep all three terminals running. The `fitlife-aut
 
 For Vercel account features, configure `AUTH_SESSION_SECRET`, `FRONTEND_ORIGIN`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `GMAIL_USER`, and `GMAIL_APP_PASSWORD` in the project environment settings. Use a MySQL database reachable from Vercel; `DB_HOST=127.0.0.1` only works for local development. Apply `backend\auth-service\schema.sql` to that database before deploying.
 
+To enable the admin dashboard, set `ADMIN_GMAILS` to a comma-separated allowlist of verified Gmail accounts in the auth service environment. Only these signed-in accounts can list member names, Gmail addresses, phone numbers, join dates, successful login counts, and last-login times. The admin API does not expose passwords, session contents, or fitness records. Login counts begin when this feature is deployed; earlier logins are not available. Re-run `.\backend\auth-service\setup-mysql.ps1` locally or apply the updated schema to the hosted database to create `client_login_stats`.
+
 After deployment, check `https://<your-domain>/api/auth/health`; it should return `{"status":"ok","service":"FITLIFE auth"}`. If it does not, check the Vercel deployment's runtime logs and confirm the environment variables are configured for the deployment environment.
 
 ## Authentication behavior

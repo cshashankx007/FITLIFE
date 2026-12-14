@@ -349,7 +349,19 @@
             <p>Previous nutrition logs or daily targets are still stored in this browser. Import them into this account? Nothing is uploaded unless you choose Import.</p>
             <div class="auth-form-actions"><button class="primary-button" id="legacy-import-confirm" type="button">Import to account</button><button class="secondary-button" id="legacy-import-dismiss" type="button">Not now</button></div>
           </section>
-          <button class="secondary-button" id="auth-logout" type="button">Sign out</button>
+          <section class="admin-dashboard" id="admin-dashboard" hidden aria-labelledby="admin-dashboard-heading">
+            <div class="admin-dashboard-heading"><div><p class="eyebrow">ADMINISTRATION</p><h3 id="admin-dashboard-heading">Member overview</h3></div><button class="auth-link-button" id="admin-refresh" type="button">Refresh</button></div>
+            <p class="admin-dashboard-note">Profiles and successful login counts only. Login counts start when this feature is deployed; passwords, sessions, and fitness records are not shown.</p>
+            <p class="admin-dashboard-status" id="admin-dashboard-status" role="status" aria-live="polite"></p>
+            <div class="admin-table-wrap">
+              <table class="admin-member-table">
+                <thead><tr><th scope="col">Member</th><th scope="col">Gmail</th><th scope="col">Phone</th><th scope="col">Joined</th><th scope="col">Logins</th><th scope="col">Last login</th></tr></thead>
+                <tbody id="admin-members"></tbody>
+              </table>
+            </div>
+            <div class="admin-pagination"><button class="secondary-button" id="admin-previous" type="button" disabled>Previous</button><span id="admin-page-label"></span><button class="secondary-button" id="admin-next" type="button" disabled>Next</button></div>
+          </section>
+          <div class="auth-form-actions"><button class="secondary-button" id="admin-open" type="button" hidden>Admin dashboard</button><button class="secondary-button" id="auth-logout" type="button">Sign out</button></div>
         </section>
         <div id="auth-anonymous">
           <div class="auth-tabs" id="auth-tabs" role="tablist" aria-label="Account options">

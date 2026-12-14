@@ -22,6 +22,7 @@ function createFakePool(initialClients = []) {
     pending: new Map(),
     otps: [],
     fitnessData: new Map(),
+    loginStats: new Map(),
     nextClientId: initialClients.reduce((maximum, client) => Math.max(maximum, client.id), 0) + 1,
     nextOtpId: 1,
   };
@@ -43,6 +44,32 @@ function createFakePool(initialClients = []) {
     if (sql.startsWith("insert into client_fitness_data")) {
       state.fitnessData.set(parameters[0], JSON.parse(parameters[1]));
       return [{ affectedRows: 1 }, []];
+    }
+    if (sql.startsWith("insert into client_login_stats")) {
+      const current = state.loginStats.get(parameters[0]) || { login_count: 0 };
+      state.loginStats.set(parameters[0], {
+        login_count: current.login_count + 1,
+        last_login_at: new Date(),
+      });
+      return [{ affectedRows: 1 }, []];
+    }
+    if (sql.startsWith("select count(*) as total from clients")) {
+      return [[{ total: state.clients.length }], []];
+    }
+    if (sql.startsWith("select c.id, c.full_name, c.gmail, c.phone, c.created_at")) {
+      const orderedClients = [...state.clients].sort((a, b) => (
+        new Date(b.created_at || 0) - new Date(a.created_at || 0) || b.id - a.id
+      ));
+      const [limit, offset] = parameters;
+      return [orderedClients.slice(offset, offset + limit).map((client) => ({
+        id: client.id,
+        full_name: client.full_name,
+        gmail: client.gmail,
+        phone: client.phone,
+        created_at: client.created_at || new Date("2026-01-01T00:00:00.000Z"),
+        login_count: state.loginStats.get(client.id)?.login_count || 0,
+        last_login_at: state.loginStats.get(client.id)?.last_login_at || null,
+      })), []];
     }
     if (sql.startsWith("select id from clients where gmail = ?")) {
       return [state.clients.filter((client) => client.gmail === parameters[0]), []];
@@ -157,13 +184,14 @@ function createFakePool(initialClients = []) {
   };
 }
 
-async function startTestServer(context, pool, sentOtps = []) {
+async function startTestServer(context, pool, sentOtps = [], adminGmails = []) {
   const app = createAuthApp({
     pool,
     mailer: { async sendOtp(...args) { sentOtps.push(args); } },
     sessionStore: new session.MemoryStore(),
     sessionSecret: SESSION_SECRET,
     frontendOrigin: FRONTEND_ORIGIN,
+    adminGmails,
   });
   const server = await new Promise((resolve) => {
     const listeningServer = app.listen(0, "127.0.0.1", () => resolve(listeningServer));
@@ -235,12 +263,14 @@ test("requires real environment secrets and enables secure cookies in production
     DB_PASSWORD: "test-database-password",
     GMAIL_USER: "fitlife.test@gmail.com",
     GMAIL_APP_PASSWORD: "test-app-password",
+    ADMIN_GMAILS: "Admin.One@gmail.com, admin.two@gmail.com",
     FRONTEND_ORIGIN: "https://fitlife.example.com",
     NODE_ENV: "production",
   };
   const productionConfig = loadConfig(environment);
   assert.equal(productionConfig.secureCookies, true);
   assert.equal(productionConfig.database.allowPublicKeyRetrieval, false);
+  assert.deepEqual(productionConfig.adminGmails, ["admin.one@gmail.com", "admin.two@gmail.com"]);
 
   const localDevelopmentEnvironment = {
     ...environment,
@@ -249,6 +279,10 @@ test("requires real environment secrets and enables secure cookies in production
   };
   const localDevelopmentConfig = loadConfig(localDevelopmentEnvironment);
   assert.equal(localDevelopmentConfig.database.allowPublicKeyRetrieval, true);
+  assert.deepEqual(loadConfig({
+    ...localDevelopmentEnvironment,
+    ADMIN_GMAILS: "",
+  }).adminGmails, []);
   assert.equal(
     loadConfig({ ...localDevelopmentEnvironment, DB_HOST: "mysql.example.com" })
       .database.allowPublicKeyRetrieval,
@@ -261,6 +295,10 @@ test("requires real environment secrets and enables secure cookies in production
   assert.throws(
     () => loadConfig({ ...environment, FRONTEND_ORIGIN: "http://fitlife.example.com" }),
     /Production requires an https FRONTEND_ORIGIN/,
+  );
+  assert.throws(
+    () => loadConfig({ ...environment, ADMIN_GMAILS: "admin@example.com" }),
+    /ADMIN_GMAILS/,
   );
 });
 
@@ -278,6 +316,11 @@ test("normal login uses bcrypt and does not request or send an OTP", async (cont
   const sentOtps = [];
   const pool = {
     async execute(query, parameters) {
+      if (query.includes("INSERT INTO client_login_stats")) {
+        user.login_count = (user.login_count || 0) + 1;
+        user.last_login_at = new Date();
+        return [{ affectedRows: 1 }, []];
+      }
       if (query.includes("FROM clients WHERE gmail = ?")) {
         assert.deepEqual(parameters, [user.gmail]);
         return [[user], []];
@@ -347,6 +390,8 @@ test("normal login uses bcrypt and does not request or send an OTP", async (cont
   assert.equal(loginResponse.status, 200);
   const loginResult = await loginResponse.json();
   assert.equal(loginResult.user.gmail, user.gmail);
+  assert.equal(loginResult.user.isAdmin, false);
+  assert.equal(user.login_count, 1);
   assert.equal(typeof loginResult.csrfToken, "string");
   assert.equal(sentOtps.length, 0);
 
@@ -356,6 +401,99 @@ test("normal login uses bcrypt and does not request or send an OTP", async (cont
   });
   assert.equal(profileResponse.status, 200);
   assert.equal((await profileResponse.json()).user.fullName, "Test Client");
+});
+
+test("admin member listing requires an allowlisted signed-in account", async (context) => {
+  const admin = {
+    id: 71,
+    full_name: "FITLIFE Admin",
+    gmail: "fitlife.admin@gmail.com",
+    phone: "+919876543210",
+    password_hash: await bcrypt.hash("AdminAccountPassword2026!", 4),
+    gmail_verified_at: new Date(),
+    session_version: 0,
+    created_at: new Date("2026-01-02T03:04:05.000Z"),
+  };
+  const member = {
+    id: 72,
+    full_name: "Member One",
+    gmail: "member.one@gmail.com",
+    phone: "+919876543211",
+    password_hash: await bcrypt.hash("MemberAccountPassword2026!", 4),
+    gmail_verified_at: new Date(),
+    session_version: 0,
+    created_at: new Date("2026-02-03T04:05:06.000Z"),
+  };
+  const pool = createFakePool([admin, member]);
+  const baseUrl = await startTestServer(context, pool, [], [admin.gmail]);
+
+  const anonymousMembers = await apiRequest(baseUrl, "/admin/members");
+  assert.equal(anonymousMembers.response.status, 401);
+
+  const anonymous = await createCsrfSession(baseUrl);
+  const login = await apiRequest(baseUrl, "/login", {
+    method: "POST",
+    ...anonymous,
+    body: { gmail: admin.gmail, password: "AdminAccountPassword2026!" },
+  });
+  const loginBody = await login.response.json();
+  assert.equal(login.response.status, 200);
+  assert.equal(loginBody.user.isAdmin, true);
+
+  const membersResponse = await apiRequest(baseUrl, "/admin/members?page=1&pageSize=1", {
+    cookie: login.cookie,
+  });
+  assert.equal(membersResponse.response.status, 200);
+  const result = await membersResponse.response.json();
+  assert.equal(result.totalMembers, 2);
+  assert.equal(result.members.length, 1);
+  assert.equal(result.members[0].gmail, member.gmail);
+  assert.equal(result.members[0].loginCount, 0);
+  assert.equal("password_hash" in result.members[0], false);
+  assert.equal("session_id" in result.members[0], false);
+
+  const secondPage = await apiRequest(baseUrl, "/admin/members?page=2&pageSize=1", {
+    cookie: login.cookie,
+  });
+  assert.equal(secondPage.response.status, 200);
+  const secondPageResult = await secondPage.response.json();
+  assert.equal(secondPageResult.members[0].gmail, admin.gmail);
+  assert.equal(secondPageResult.members[0].loginCount, 1);
+  assert.ok(secondPageResult.members[0].lastLoginAt);
+
+  const invalidPage = await apiRequest(baseUrl, "/admin/members?page=0", {
+    cookie: login.cookie,
+  });
+  assert.equal(invalidPage.response.status, 400);
+});
+
+test("non-admin account cannot view member profiles", async (context) => {
+  const client = {
+    id: 81,
+    full_name: "Regular Member",
+    gmail: "regular.member@gmail.com",
+    phone: "+919876543212",
+    password_hash: await bcrypt.hash("RegularMemberPassword2026!", 4),
+    gmail_verified_at: new Date(),
+    session_version: 0,
+  };
+  const pool = createFakePool([client]);
+  const baseUrl = await startTestServer(context, pool, [], ["other.admin@gmail.com"]);
+  const anonymous = await createCsrfSession(baseUrl);
+  const login = await apiRequest(baseUrl, "/login", {
+    method: "POST",
+    ...anonymous,
+    body: { gmail: client.gmail, password: "RegularMemberPassword2026!" },
+  });
+  const loginBody = await login.response.json();
+  assert.equal(login.response.status, 200);
+  assert.equal(loginBody.user.isAdmin, false);
+
+  const membersResponse = await apiRequest(baseUrl, "/admin/members", {
+    cookie: login.cookie,
+  });
+  assert.equal(membersResponse.response.status, 403);
+  assert.deepEqual(await membersResponse.response.json(), { error: "Admin access is required." });
 });
 
 test("fitness data sync is private to the signed-in client and rejects guest writes", async (context) => {

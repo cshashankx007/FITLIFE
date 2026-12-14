@@ -53,6 +53,17 @@ function loadConfig(environment = process.env) {
 
   const databaseHost = requiredValue(environment, "DB_HOST");
   const localDatabase = ["localhost", "127.0.0.1", "::1"].includes(databaseHost.toLowerCase());
+  const adminGmails = (environment.ADMIN_GMAILS || "")
+    .split(",")
+    .map((gmail) => gmail.trim())
+    .filter(Boolean)
+    .map((gmail) => {
+      const normalized = normalizeGmail(gmail);
+      if (!normalized) {
+        throw new Error("ADMIN_GMAILS must contain only valid Gmail addresses.");
+      }
+      return normalized;
+    });
   return {
     authHost: environment.AUTH_HOST || "127.0.0.1",
     authPort: readPort(environment.AUTH_PORT || "5001", "AUTH_PORT"),
@@ -70,6 +81,7 @@ function loadConfig(environment = process.env) {
       timezone: "Z",
     },
     frontendOrigin,
+    adminGmails: [...new Set(adminGmails)],
     gmailUser,
     gmailAppPassword: requiredValue(environment, "GMAIL_APP_PASSWORD"),
     sessionSecret,
