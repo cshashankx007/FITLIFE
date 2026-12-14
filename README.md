@@ -78,6 +78,8 @@ Open `http://127.0.0.1:8000`. Keep all three terminals running. The `fitlife-aut
 
 For Vercel account features, configure `AUTH_SESSION_SECRET`, `FRONTEND_ORIGIN`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `GMAIL_USER`, and `GMAIL_APP_PASSWORD` in the project environment settings. Use a MySQL database reachable from Vercel; `DB_HOST=127.0.0.1` only works for local development. Apply `backend\auth-service\schema.sql` to that database before deploying.
 
+After deployment, check `https://<your-domain>/api/auth/health`; it should return `{"status":"ok","service":"FITLIFE auth"}`. If it does not, check the Vercel deployment's runtime logs and confirm the environment variables are configured for the deployment environment.
+
 ## Authentication behavior
 
 - Registration checks for an existing Gmail, stores a bcrypt password hash in a pending record, and sends a 6-digit email code. The account is created only after the code is verified.

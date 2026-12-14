@@ -926,14 +926,43 @@ function setAuthScreen(screenName) {
   setAuthFeedback("");
 }
 
+function authResponseError(result, status) {
+  const fallback = `Account service returned HTTP ${status}. Check Vercel runtime logs and environment variables.`;
+  if (!result || typeof result !== "object") {
+    return fallback;
+  }
+
+  const error = result.error;
+  if (typeof error === "string" && error.trim()) {
+    return error.trim();
+  }
+  if (error && typeof error === "object") {
+    if (typeof error.message === "string" && error.message.trim()) {
+      return error.message.trim();
+    }
+    if (typeof error.error === "string" && error.error.trim()) {
+      return error.error.trim();
+    }
+  }
+  if (typeof result.message === "string" && result.message.trim()) {
+    return result.message.trim();
+  }
+  return fallback;
+}
+
 async function refreshAuthCsrfToken() {
   const response = await fetch(`${AUTH_API_BASE}/csrf`, {
     credentials: "include",
     headers: { Accept: "application/json" },
   });
-  const result = await response.json();
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    throw new Error(`Account service returned an invalid response (HTTP ${response.status}).`);
+  }
   if (!response.ok) {
-    throw new Error(result.error || "Could not start a secure account session.");
+    throw new Error(authResponseError(result, response.status));
   }
   authCsrfToken = result.csrfToken;
 }
@@ -959,10 +988,10 @@ async function authRequest(path, { method = "GET", body } = {}) {
   try {
     result = await response.json();
   } catch {
-    throw new Error("The authentication service returned an invalid response.");
+    throw new Error(`Account service returned an invalid response (HTTP ${response.status}).`);
   }
   if (!response.ok) {
-    const error = new Error(result.error || "The account request could not be completed.");
+    const error = new Error(authResponseError(result, response.status));
     error.status = response.status;
     throw error;
   }
@@ -974,7 +1003,7 @@ async function authRequest(path, { method = "GET", body } = {}) {
 
 function authErrorMessage(error) {
   return error.message.includes("Failed to fetch")
-    ? "Account service unavailable. Start the Node authentication service and check its setup."
+    ? "Account service unavailable. Check /api/auth/health and Vercel runtime logs."
     : error.message;
 }
 
